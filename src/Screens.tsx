@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { API, fetchSummary, fetchTasks, resolveTask, takeTask, type Summary, type Task, type Verdict } from './api';
 import { Badge } from './ui';
+import { Campaigns, ReportButtons } from './Admin';
 
 const STATES: Record<string, string> = { new: 'Ожидает эксперта', work: 'В работе', done: 'Решено' };
 const VERDICTS: [Verdict, string][] = [['reliable', 'Достоверно'], ['suspicious', 'Подозрительно'], ['fake', 'Недостоверно']];
@@ -73,7 +74,7 @@ export function Analytics() {
     <div><div className="eyebrow">Рабочее пространство</div><h1>Аналитика и кампании</h1><p className="small">{live ? 'Динамика проверок и источники с наибольшей долей недостоверных материалов.' : 'Динамика проверок и группы материалов с похожими формулировками.'}</p></div>
     <div className="card" style={{ display: 'flex', gap: 12, alignItems: 'end', flexWrap: 'wrap' }}>
       <div style={{ flex: 1, minWidth: '12.5rem' }}><label htmlFor="d" style={{ marginTop: 0 }}>Период</label><select id="d" value={days} onChange={e => setDays(+e.target.value)}>{live ? <><option value={7}>7 дней</option><option value={30}>30 дней</option><option value={90}>90 дней</option></> : <><option value={7}>{DAYS[0]}–{DAYS[6]}.2026 (7 дней)</option><option value={3}>{DAYS[4]}–{DAYS[6]}.2026 (3 дня)</option></>}</select></div>
-      <button className="btn sec" onClick={() => window.print()}>Экспорт отчёта</button></div>
+      {live ? <ReportButtons days={days} /> : <button className="btn sec" onClick={() => window.print()}>Экспорт отчёта</button>}</div>
     {error && <div className="err">{error}</div>}
     <div className="stats">
       <div className="card"><div className="small">Всего проверок</div><div className="big">{total}</div></div>
@@ -93,5 +94,6 @@ export function Analytics() {
         <table><thead><tr><th>Группа материалов</th><th>Материалов</th><th>Источников</th></tr></thead><tbody>
           <tr><td><b>Тарифы на транспорт вырастут вдвое</b></td><td>31</td><td>6</td></tr>
           <tr><td><b>Повторяющийся текст в отзывах «ГородДоставка»</b></td><td>15</td><td>9</td></tr></tbody></table></div>}
+    {live && <Campaigns days={days} />}
   </>;
 }

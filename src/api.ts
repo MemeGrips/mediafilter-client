@@ -105,3 +105,54 @@ export async function check(kind: Kind, text: string, url?: string): Promise<Che
     facts: bad ? [{ claim: 'Изменение тарифа: 8%, а не 100%', source: 'city.example / Проект решения', similarity: 0.91 }] : [],
   };
 }
+
+// ---------- база фактов (UC-10), реестр источников (UC-11) ----------
+export type FactStatus = 'confirmed' | 'fake' | 'archived';
+export interface KFact { id: number; statement: string; sourceUrl: string; status: FactStatus; createdAt: string }
+export const fetchFacts = (status?: string, q?: string) =>
+  apiFetch<KFact[]>(`/api/v1/facts?limit=200${status ? `&status=${status}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
+export const createFact = (statement: string, sourceUrl: string, status: FactStatus) =>
+  apiFetch<KFact>('/api/v1/facts', { method: 'POST', body: JSON.stringify({ statement, source_url: sourceUrl || undefined, status }) }, 'Не удалось сохранить факт.');
+export const updateFact = (id: number, patch: { statement?: string; source_url?: string; status?: FactStatus }) =>
+  apiFetch<KFact>(`/api/v1/facts/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }, 'Не удалось изменить факт.');
+export const archiveFact = (id: number) => apiFetch(`/api/v1/facts/${id}`, { method: 'DELETE' }, 'Не удалось архивировать факт.');
+
+export interface SourceRow { id: number; platform: string; domain: string; trust: number; checks: number; fakes: number; avgRisk: number }
+export const fetchSources = (q?: string) => apiFetch<SourceRow[]>(`/api/v1/sources?limit=200${q ? `&q=${encodeURIComponent(q)}` : ''}`);
+export const setTrust = (id: number, trust: number) =>
+  apiFetch(`/api/v1/sources/${id}/trust`, { method: 'PUT', body: JSON.stringify({ trust_level: trust }) }, 'Не удалось изменить уровень доверия.');
+
+// ---------- администрирование (UC-12, UC-13, UC-14) ----------
+export interface AdminUser { id: number; login: string; fullName: string; role: Role; status: 'active' | 'blocked'; createdAt: string }
+export const fetchUsers = () => apiFetch<AdminUser[]>('/api/v1/admin/users');
+export const createUser = (login: string, password: string, fullName: string, role: Role) =>
+  apiFetch<AdminUser>('/api/v1/admin/users', { method: 'POST', body: JSON.stringify({ login, password, full_name: fullName, role }) }, 'Не удалось создать пользователя.');
+export const patchUser = (id: number, patch: { role?: Role; status?: 'active' | 'blocked'; password?: string }) =>
+  apiFetch<AdminUser>(`/api/v1/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }, 'Не удалось изменить пользователя.');
+
+export interface Settings { tau1: number; tau2: number; weights: Record<string, number>; ml_timeout_s: number; fact_threshold: number }
+export const fetchSettings = () => apiFetch<Settings>('/api/v1/admin/settings');
+export const saveSettings = (s: Settings) => apiFetch('/api/v1/admin/settings', { method: 'PUT', body: JSON.stringify(s) }, 'Не удалось сохранить настройки.');
+
+export interface ModelRow { id: number; name: string; version: string; status: string; f1Macro: number | null; fpr: number | null; trainedAt: string }
+export const fetchModels = () => apiFetch<ModelRow[]>('/api/v1/admin/models');
+export const activateModel = (id: number) => apiFetch(`/api/v1/admin/models/${id}/activate`, { method: 'POST' }, 'Не удалось активировать версию.');
+
+export interface AuditRow { id: number; user: string; action: string; details: unknown; createdAt: string }
+export const fetchAudit = (action?: string) => apiFetch<AuditRow[]>(`/api/v1/admin/audit?limit=200${action ? `&action=${encodeURIComponent(action)}` : ''}`);
+
+// ---------- кампании и отчёты (UC-7, UC-8) ----------
+export interface CampaignRow { id: number; detectedAt: string; size: number; description: string; sources: string[] }
+export const fetchCampaigns = () => apiFetch<CampaignRow[]>('/api/v1/analytics/campaigns');
+export const detectCampaigns = (days: number, threshold: number) =>
+  apiFetch<{ campaigns: number[] }>(`/api/v1/analytics/campaigns/detect?days=${days}&threshold=${threshold}`, { method: 'POST' }, 'Не удалось выполнить поиск кампаний.');
+
+// скачивание отчёта: запрос идёт с токеном, поэтому файл получаем как blob
+export async function downloadReport(kind: 'csv' | 'pdf', days: number): Promise<void> {
+  const s = getSession(); let r: Response;
+  try { r = await fetch(`${API}/api/v1/analytics/report.${kind}?days=${days}`, { headers: s ? { Authorization: `Bearer ${s.token}` } : {} }); }
+  catch { throw new ApiError(0, 'Сервер недоступен. Проверьте подключение.'); }
+  if (!r.ok) throw new ApiError(r.status, r.status === 403 ? 'Недостаточно прав для выгрузки отчёта.' : 'Не удалось сформировать отчёт.');
+  const url = URL.createObjectURL(await r.blob()); const a = document.createElement('a');
+  a.href = url; a.download = `mediafilter_report.${kind}`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}

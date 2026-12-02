@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { API, check, checkMany, fetchHistory, getSession, login, logout, parseBatch, sendFeedback, setOnUnauthorized, T1, T2, type BatchItem, type CheckResult, type Kind, type Role, type User, type Verdict } from './api';
 import { Badge } from './ui';
 import { Expert, Analytics } from './Screens';
+import { Facts, Sources, Users, Models, Audit } from './Admin';
 
 
 function Login({ onLogin }: { onLogin: (u: User) => void }) {
@@ -88,9 +89,11 @@ function History({ items, open }: { items: CheckResult[]; open: (r: CheckResult)
       </tbody></table>}</div></>;
 }
 
-type Page = 'check' | 'history' | 'expert' | 'analytics';
-const NAV: [Page, string, Role[]][] = [['check', 'Проверка', ['user', 'analyst', 'expert', 'admin']], ['history', 'История', ['user', 'analyst', 'expert', 'admin']],
-  ['expert', 'Экспертиза', ['expert', 'admin']], ['analytics', 'Аналитика', ['analyst', 'admin']]];
+type Page = 'check' | 'history' | 'expert' | 'analytics' | 'facts' | 'sources' | 'users' | 'models' | 'audit';
+const ALL: Role[] = ['user', 'analyst', 'expert', 'admin'];
+const NAV: [Page, string, Role[]][] = [['check', 'Проверка', ALL], ['history', 'История', ALL],
+  ['expert', 'Экспертиза', ['expert', 'admin']], ['facts', 'Факты', ['expert', 'admin']], ['sources', 'Источники', ['analyst', 'expert', 'admin']],
+  ['analytics', 'Аналитика', ['analyst', 'admin']], ['users', 'Пользователи', ['admin']], ['models', 'Модели', ['admin']], ['audit', 'Журнал', ['admin']]];
 
 export default function App() {
   const [user, setUser] = useState<User | null>(() => (API ? getSession()?.user ?? null : null));
@@ -112,5 +115,6 @@ export default function App() {
     <main>{cur ? <Result r={cur} onBack={() => go('check')} />
       : page === 'check' ? <Check onDone={r => { setItems(it => [r, ...it.filter(x => x.id !== r.id)]); setCur(r); }} onBatch={rs => setItems(it => [...rs, ...it])} />
       : page === 'history' ? <History items={items} open={setCur} />
-      : page === 'expert' ? <Expert /> : <Analytics />}</main></>;
+      : page === 'expert' ? <Expert /> : page === 'facts' ? <Facts /> : page === 'sources' ? <Sources role={user.role} />
+      : page === 'users' ? <Users me={user.id} /> : page === 'models' ? <Models /> : page === 'audit' ? <Audit /> : <Analytics />}</main></>;
 }
